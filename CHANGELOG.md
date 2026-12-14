@@ -6,6 +6,8 @@
   * hCaptcha settings were renamed upstream (`CAPTCHA_SITEKEY`/`CAPTCHA_SECRET` -> `CAPTCHA_H_SITEKEY`/`CAPTCHA_H_SECRET`); if you enabled hCaptcha, re-enter the keys in the admin settings
   * `APP_LOCALE` is now a locale tag (`en-US`); the pattern leaves it at the upstream default
   * No database migrations in v0.12.12; earlier ones run through `php artisan migrate --force` at boot
+* Fix: boot-time `php artisan` commands and the per-minute scheduler now run as `www-data` instead of root. Since v0.12.11, Laravel logs to a daily file, and a day's log created by root couldn't be written by Apache, which made every request return HTTP 500. Boot also hands any root-owned files left in `storage/` and `bootstrap/cache/` back to `www-data`.
+* Fix: the ASG signal now waits for the ALB health check path (`/api/service/health-check`) to answer, up to 10 minutes, instead of reporting whether `systemctl start` returned. A broken app now fails the deploy instead of passing it.
 * Upgrade oe-patterns-cdk-common 4.5.2 -> 4.7.0: Aurora MySQL `8.0.mysql_aurora.3.04.2` -> `8.0.mysql_aurora.3.10.6` (LTS). Aurora MySQL 3.04 is past end of standard support. The stack update upgrades the cluster in place; the database is offline for a few minutes, so run it in a maintenance window.
 * devenv 2.8.4 -> 2.8.7
 * Bump versioned AMI parameter to `AsgAmiIdv220`

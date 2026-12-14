@@ -158,20 +158,27 @@ else
 fi
 ln -s /data/storage storage
 
-php artisan migrate --force
-php artisan storage:link
-php artisan route:cache
-php artisan view:cache
-php artisan config:cache
-php artisan horizon:install
-php artisan horizon:publish
-php artisan passport:keys
-php artisan passport:install
-chown www-data:www-data /usr/share/webapps/pixelfed/storage/oauth*
+# Run artisan as the web user: since v0.12.11 Laravel logs to a daily file
+# (storage/logs/laravel-YYYY-MM-DD.log), and a file first created by root
+# can't be appended to by Apache, which turns every request into a 500.
+# First hand back files left root-owned by earlier versions' boot-time runs.
+chown -R www-data:www-data /usr/share/webapps/pixelfed/storage/ /usr/share/webapps/pixelfed/bootstrap/cache/
+function artisan() {
+  sudo -u www-data php artisan "$@"
+}
+artisan migrate --force
+artisan storage:link
+artisan route:cache
+artisan view:cache
+artisan config:cache
+artisan horizon:install
+artisan horizon:publish
+artisan passport:keys
+artisan passport:install
 
-echo "* * * * * /usr/bin/php /usr/share/webapps/pixelfed/artisan schedule:run >> /dev/null 2>&1" >> pixelfedcron
-crontab pixelfedcron
-rm pixelfedcron
+# the scheduler runs every minute and creates each new day's log file, so it
+# must run as www-data too (it used to run from root's crontab)
+echo "* * * * * /usr/bin/php /usr/share/webapps/pixelfed/artisan schedule:run >> /dev/null 2>&1" | crontab -u www-data -
 
 systemctl enable apache2 && systemctl start apache2
 
@@ -193,5 +200,14 @@ EOF
 systemctl daemon-reexec
 systemctl enable pixelfed && systemctl start pixelfed
 
-success=$?
+# signal success only once the app answers the ALB health check path,
+# not merely when systemctl returns
+success=1
+for i in $(seq 1 60); do
+  if curl -sfk -o /dev/null https://127.0.0.1/api/service/health-check; then
+    success=0
+    break
+  fi
+  sleep 10
+done
 cfn-signal --exit-code $success --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}
