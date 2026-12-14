@@ -13,7 +13,7 @@ rm $SCRIPT_PREINSTALL
 # Pixelfed configuration
 #
 
-PIXELFED_VERSION=v0.12.7
+PIXELFED_VERSION=v0.12.12
 
 # cloudwatch config
 cat <<EOF > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
@@ -270,10 +270,17 @@ response = client.get_secret_value(
   SecretId=arn
 )
 current_secret = json.loads(response["SecretString"])
+needs_update = False
 if not 'app_key' in current_secret:
   cmd = 'cd /usr/share/webapps/pixelfed && php artisan key:generate --show'
-  output = subprocess.run(cmd, stdout=subprocess.PIPE, shell=True).stdout.decode('utf-8')
-  current_secret['app_key'] = output
+  current_secret['app_key'] = subprocess.run(cmd, stdout=subprocess.PIPE, shell=True, check=True).stdout.decode('utf-8').strip()
+  needs_update = True
+# keys stored by earlier versions kept key:generate's trailing newline,
+# which then landed inside the quoted APP_KEY in .env
+if current_secret['app_key'] != current_secret['app_key'].strip():
+  current_secret['app_key'] = current_secret['app_key'].strip()
+  needs_update = True
+if needs_update:
   client.update_secret(
     SecretId=arn,
     SecretString=json.dumps(current_secret)
