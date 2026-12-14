@@ -35,7 +35,7 @@ else:
 # on Tue Apr 28 01:47:01 UTC 2026.
 # Restored to dev AMI on develop after 2.1.0 release for taskcat
 # (prod AMI ami-00c523e809c5cffa1 only exists in oe-patterns-prod).
-AMI_ID="ami-09c3dc54640d2694a" # ordinary-experts-patterns-pixelfed-2.2.0-20261214-0444 (dev AMI)
+AMI_ID="ami-08efbb6aaf4309141" # ordinary-experts-patterns-pixelfed-2.2.0-20261214-1025
 AMI_NAME="ordinary-experts-patterns-pixelfed-2.1.0-20260428-0134"
 NEXT_RELEASE_PREFIX="v220"
 generated_ami_ids = {
