@@ -57,6 +57,8 @@ PF_MAX_USERS="1000000"
 OAUTH_ENABLED="false"
 
 # Media Configuration
+# v0.12.12+ defaults to the vips driver; this AMI ships php8.3-gd only
+IMAGE_DRIVER="gd"
 PF_OPTIMIZE_IMAGES="true"
 IMAGE_QUALITY="80"
 MAX_PHOTO_SIZE="15000"

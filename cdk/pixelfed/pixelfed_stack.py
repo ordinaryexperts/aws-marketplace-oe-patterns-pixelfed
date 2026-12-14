@@ -37,7 +37,7 @@ else:
 # (prod AMI ami-00c523e809c5cffa1 only exists in oe-patterns-prod).
 AMI_ID="ami-0865fa7cb24c981fa"
 AMI_NAME="ordinary-experts-patterns-pixelfed-2.1.0-20260428-0134"
-NEXT_RELEASE_PREFIX="v210"
+NEXT_RELEASE_PREFIX="v220"
 generated_ami_ids = {
     "us-east-2": "ami-XXXXXXXXXXXXXXXXX",
     "us-west-1": "ami-XXXXXXXXXXXXXXXXX",
