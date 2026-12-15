@@ -1,5 +1,7 @@
 # Unreleased
 
+# 2.2.0
+
 * Upgrade Pixelfed v0.12.7 -> v0.12.12
   * Upstream moved to Laravel 13 and split Horizon into priority-based supervisors (v0.12.11); `horizon:publish` at boot picks up the new config
   * Pin `IMAGE_DRIVER="gd"` in `.env`: v0.12.12 changed the default image driver to libvips, which this AMI doesn't install
