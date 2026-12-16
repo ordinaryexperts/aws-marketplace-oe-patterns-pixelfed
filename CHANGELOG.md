@@ -1,6 +1,9 @@
-# Unreleased
+# 2.2.1
 
-* Fix: first boot intermittently failed with Predis connecting to `tcp://:` (migration `2021_08_30_add_software_column` failed, then `config:cache` baked in a blank Redis host and every request returned HTTP 500). CloudFormation could create the launch template while the Redis cluster was still in its eventual consistency check, before the node had an endpoint, so `Fn::GetAtt RedisCluster.RedisEndpoint.Address`/`.Port` resolved to empty strings in `.env`. Boot now looks the endpoint up with `elasticache:DescribeCacheClusters`, waits up to 5 minutes for the cluster to be `available`, and fails the deploy with a clear message (including the last status seen) if it never is. The ASG creation/update signal timeout goes from 15 to 25 minutes to cover that wait plus the 10-minute health check.
+* Fix: a new stack could intermittently fail on first boot (the instance reported a failure signal and the stack rolled back; older versions could finish with a site that returned HTTP 500). The Redis address was sometimes passed to the instance before the Redis cluster had one. The instance now looks up the Redis endpoint when it boots and waits up to 5 minutes for the cluster to be available.
+* The instance role can now read its own Redis cluster's details (`elasticache:DescribeCacheClusters`, scoped to that cluster).
+* The Auto Scaling group's signal timeout is now 25 minutes (was 15) to cover the Redis wait plus the application health check.
+* Bump versioned AMI parameter to `AsgAmiIdv221`
 
 # 2.2.0
 
