@@ -192,6 +192,9 @@ class PixelfedStack(Stack):
             additional_iam_role_policies=[asg_update_secret_policy, asg_describe_redis_policy],
             ami_id=AMI_ID,
             ami_id_param_name_suffix=NEXT_RELEASE_PREFIX,
+            # boot waits up to 5 min for Redis, then up to 10 min for the
+            # health check, before signalling
+            create_and_update_timeout_minutes=25,
             default_instance_type="t3.small",
             secret_arns=[db_secret.secret_arn(), ses.secret_arn()],
             singleton = True,

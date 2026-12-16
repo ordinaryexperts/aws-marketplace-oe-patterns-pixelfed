@@ -55,7 +55,7 @@ APP_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .app_key)
 # also keeps migrate from running before Redis can accept connections.
 REDIS_HOST=""
 REDIS_PORT=""
-for i in $(seq 1 60); do
+for i in $(seq 1 30); do
   read -r REDIS_STATUS REDIS_HOST REDIS_PORT <<< "$(aws elasticache describe-cache-clusters \
       --region ${AWS::Region} \
       --cache-cluster-id ${RedisCluster} \
@@ -70,7 +70,7 @@ for i in $(seq 1 60); do
   sleep 10
 done
 if [ -z "$REDIS_HOST" ]; then
-  echo "ERROR: Redis cluster ${RedisCluster} has no endpoint after 10 minutes"
+  echo "ERROR: Redis cluster ${RedisCluster} not available after 5 minutes (last status: '$REDIS_STATUS')"
   cfn-signal --exit-code 1 --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}
   exit 1
 fi
