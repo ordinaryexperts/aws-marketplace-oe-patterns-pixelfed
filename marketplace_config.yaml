@@ -40,7 +40,7 @@ usage_instructions: >-
 # CloudFormation delivery option details
 delivery_option:
   short_description: |
-    Deploy a production-ready Pixelfed v0.12.7 federated photo sharing platform on AWS with this CloudFormation template and custom AMI. Provisions VPC, Auto Scaling Group, Aurora MySQL, ElastiCache Redis, S3, SES, and Route53.
+    Deploy a production-ready Pixelfed v0.12.12 federated photo sharing platform on AWS with this CloudFormation template and custom AMI. Provisions VPC, Auto Scaling Group, Aurora MySQL, ElastiCache Redis, S3, SES, and Route53.
   long_description: |
     Pixelfed on AWS by FOSSonCloud deploys a production-ready Pixelfed photo sharing platform on AWS using AWS and Pixelfed best practices.
 
@@ -48,7 +48,7 @@ delivery_option:
 
     - VPC with public and private subnets (or use your existing VPC)
     - Application Load Balancer with ACM certificate for HTTPS
-    - Single EC2 instance running Pixelfed v0.12.7 (with EBS data volume)
+    - Single EC2 instance running Pixelfed v0.12.12 (with EBS data volume)
     - Aurora MySQL cluster (multi-AZ)
     - ElastiCache Redis cluster for caching
     - S3 bucket for user-uploaded photos and avatars
@@ -74,7 +74,7 @@ product_info:
   short_description: >-
     Pixelfed on AWS by FOSSonCloud is a custom AMI + open-source AWS CloudFormation
     template that provisions a production-ready, AWS infrastructure solution for
-    deploying Pixelfed v0.12.7.
+    deploying Pixelfed v0.12.12.
   long_description: |
     Pixelfed on AWS by FOSSonCloud is an open-source AWS CloudFormation template that
     offers an easy-to-install AWS infrastructure solution for quickly deploying
@@ -93,7 +93,7 @@ product_info:
     We support multiple availability zones using an RDS Aurora MySQL cluster
     and EC2 Auto Scaling Groups. However, only one instance at a time is supported.
   highlights:
-    - "Production-ready Pixelfed v0.12.7 site, with search, email, and caching"
+    - "Production-ready Pixelfed v0.12.12 site, with search, email, and caching"
     - "Integrated with AWS Certificate Manager for HTTPS support"
     - "Logs in CloudWatch Logs, Remote access via Session Manager"
   categories:
