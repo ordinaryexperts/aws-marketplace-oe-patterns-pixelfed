@@ -1,5 +1,7 @@
 # Unreleased
 
+* Fix: first boot intermittently failed with Predis connecting to `tcp://:` (migration `2021_08_30_add_software_column` failed, then `config:cache` baked in a blank Redis host and every request returned HTTP 500). CloudFormation could create the launch template while the Redis cluster was still in its eventual consistency check, before the node had an endpoint, so `Fn::GetAtt RedisCluster.RedisEndpoint.Address`/`.Port` resolved to empty strings in `.env`. Boot now looks the endpoint up with `elasticache:DescribeCacheClusters`, waits up to 5 minutes for the cluster to be `available`, and fails the deploy with a clear message (including the last status seen) if it never is. The ASG creation/update signal timeout goes from 15 to 25 minutes to cover that wait plus the 10-minute health check.
+
 # 2.2.0
 
 * Upgrade Pixelfed v0.12.7 -> v0.12.12
