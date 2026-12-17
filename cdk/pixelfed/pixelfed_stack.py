@@ -29,7 +29,7 @@ else:
     except:
         template_version = "CICD"
 
-AMI_ID="ami-08efbb6aaf4309141" # ordinary-experts-patterns-pixelfed-2.2.0-20261214-1025 (2.2.0 prod AMI, reused for 2.2.1)
+AMI_ID="ami-0da738171642e4c03" # ordinary-experts-patterns-pixelfed-2.2.1-20261217-0745
 NEXT_RELEASE_PREFIX="v221"
 
 class PixelfedStack(Stack):
