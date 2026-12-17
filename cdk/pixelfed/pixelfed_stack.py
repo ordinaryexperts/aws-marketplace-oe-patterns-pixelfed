@@ -29,8 +29,8 @@ else:
     except:
         template_version = "CICD"
 
-AMI_ID="ami-08efbb6aaf4309141" # ordinary-experts-patterns-pixelfed-2.2.0-20261214-1025
-NEXT_RELEASE_PREFIX="v220"
+AMI_ID="ami-0da738171642e4c03" # ordinary-experts-patterns-pixelfed-2.2.1-20261217-0745
+NEXT_RELEASE_PREFIX="v221"
 
 class PixelfedStack(Stack):
 
@@ -161,15 +161,40 @@ class PixelfedStack(Stack):
             policy_name="AllowUpdateInstanceSecret"
         )
 
+        # user_data.sh looks the Redis endpoint up at boot instead of using
+        # Fn::GetAtt RedisCluster.RedisEndpoint.*: CloudFormation can create the
+        # launch template while the cluster is still in its eventual consistency
+        # check, before the node has an endpoint, and the GetAtt then resolves
+        # to an empty string.
+        asg_describe_redis_policy = aws_iam.CfnRole.PolicyProperty(
+            policy_document=aws_iam.PolicyDocument(
+                statements=[
+                    aws_iam.PolicyStatement(
+                        effect=aws_iam.Effect.ALLOW,
+                        actions=[
+                            "elasticache:DescribeCacheClusters"
+                        ],
+                        resources=[
+                            f"arn:{Aws.PARTITION}:elasticache:{Aws.REGION}:{Aws.ACCOUNT_ID}:cluster:{redis.elasticache_cluster.ref}"
+                        ]
+                    )
+                ]
+            ),
+            policy_name="AllowDescribeRedisCluster"
+        )
+
         # asg
         with open("pixelfed/user_data.sh") as f:
             user_data_contents = f.read()
         asg = Asg(
             self,
             "Asg",
-            additional_iam_role_policies=[asg_update_secret_policy],
+            additional_iam_role_policies=[asg_update_secret_policy, asg_describe_redis_policy],
             ami_id=AMI_ID,
             ami_id_param_name_suffix=NEXT_RELEASE_PREFIX,
+            # boot waits up to 5 min for Redis, then up to 10 min for the
+            # health check, before signalling
+            create_and_update_timeout_minutes=25,
             default_instance_type="t3.small",
             secret_arns=[db_secret.secret_arn(), ses.secret_arn()],
             singleton = True,

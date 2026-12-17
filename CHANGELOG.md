@@ -1,4 +1,9 @@
-# Unreleased
+# 2.2.1
+
+* Fix: a new stack could intermittently fail on first boot (the instance reported a failure signal and the stack rolled back; older versions could finish with a site that returned HTTP 500). The Redis address was sometimes passed to the instance before the Redis cluster had one. The instance now looks up the Redis endpoint when it boots and waits up to 5 minutes for the cluster to be available.
+* The instance role can now read its own Redis cluster's details (`elasticache:DescribeCacheClusters`, scoped to that cluster).
+* The Auto Scaling group's signal timeout is now 25 minutes (was 15) to cover the Redis wait plus the application health check.
+* Bump versioned AMI parameter to `AsgAmiIdv221`
 
 # 2.2.0
 

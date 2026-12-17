@@ -44,6 +44,38 @@ ACCESS_KEY_ID=$(cat /opt/oe/patterns/instance.json | jq -r .access_key_id)
 SECRET_ACCESS_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .secret_access_key)
 APP_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .app_key)
 
+# redis
+# Look the endpoint up at boot rather than with Fn::GetAtt
+# RedisCluster.RedisEndpoint.{Address,Port}. CloudFormation can create the
+# launch template while the cluster is still in its eventual consistency check,
+# before the node has an endpoint; the GetAtt then resolves to an empty string,
+# REDIS_HOST/REDIS_PORT end up blank in .env, and Predis connects to "tcp://:"
+# (the first migration that dispatches a job fails, and config:cache bakes the
+# blank host in, so every request returns HTTP 500). Waiting for "available"
+# also keeps migrate from running before Redis can accept connections.
+REDIS_HOST=""
+REDIS_PORT=""
+for i in $(seq 1 30); do
+  read -r REDIS_STATUS REDIS_HOST REDIS_PORT <<< "$(aws elasticache describe-cache-clusters \
+      --region ${AWS::Region} \
+      --cache-cluster-id ${RedisCluster} \
+      --show-cache-node-info \
+      --query 'CacheClusters[0].[CacheClusterStatus,CacheNodes[0].Endpoint.Address,CacheNodes[0].Endpoint.Port]' \
+      --output text)"
+  if [ "$REDIS_STATUS" = "available" ] && [ -n "$REDIS_HOST" ] && [ "$REDIS_HOST" != "None" ] && [ -n "$REDIS_PORT" ] && [ "$REDIS_PORT" != "None" ]; then
+    break
+  fi
+  echo "waiting for Redis cluster ${RedisCluster} (status: $REDIS_STATUS, attempt $i)"
+  REDIS_HOST=""
+  sleep 10
+done
+if [ -z "$REDIS_HOST" ]; then
+  echo "ERROR: Redis cluster ${RedisCluster} not available after 5 minutes (last status: '$REDIS_STATUS')"
+  cfn-signal --exit-code 1 --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}
+  exit 1
+fi
+echo "Redis endpoint: $REDIS_HOST:$REDIS_PORT"
+
 cat <<EOF > /usr/share/webapps/pixelfed/.env
 APP_NAME="${AppName}"
 APP_ENV="production"
@@ -83,9 +115,9 @@ DB_PASSWORD="$DB_PASSWORD"
 # Redis Configuration
 REDIS_CLIENT="predis"
 REDIS_SCHEME="tcp"
-REDIS_HOST=${RedisCluster.RedisEndpoint.Address}
+REDIS_HOST=$REDIS_HOST
 REDIS_PASSWORD="null"
-REDIS_PORT=${RedisCluster.RedisEndpoint.Port}
+REDIS_PORT=$REDIS_PORT
 
 # Laravel Configuration
 SESSION_DRIVER="database"
