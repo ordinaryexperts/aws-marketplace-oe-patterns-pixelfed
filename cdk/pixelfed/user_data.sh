@@ -18,6 +18,8 @@ openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
 mkdir -p /opt/oe/patterns
 
 # secretsmanager
+# secret.json and instance.json hold credentials: create them root-only
+umask 077
 SECRET_ARN="${DbSecretArn}"
 echo $SECRET_ARN > /opt/oe/patterns/secret-arn.txt
 SECRET_NAME=$(aws secretsmanager list-secrets --query "SecretList[?ARN=='$SECRET_ARN'].Name" --output text)
@@ -43,39 +45,14 @@ aws ssm get-parameter \
 ACCESS_KEY_ID=$(cat /opt/oe/patterns/instance.json | jq -r .access_key_id)
 SECRET_ACCESS_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .secret_access_key)
 APP_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .app_key)
+umask 022
 
-# redis
-# Look the endpoint up at boot rather than with Fn::GetAtt
-# RedisCluster.RedisEndpoint.{Address,Port}. CloudFormation can create the
-# launch template while the cluster is still in its eventual consistency check,
-# before the node has an endpoint; the GetAtt then resolves to an empty string,
-# REDIS_HOST/REDIS_PORT end up blank in .env, and Predis connects to "tcp://:"
-# (the first migration that dispatches a job fails, and config:cache bakes the
-# blank host in, so every request returns HTTP 500). Waiting for "available"
-# also keeps migrate from running before Redis can accept connections.
-REDIS_HOST=""
-REDIS_PORT=""
-for i in $(seq 1 30); do
-  read -r REDIS_STATUS REDIS_HOST REDIS_PORT <<< "$(aws elasticache describe-cache-clusters \
-      --region ${AWS::Region} \
-      --cache-cluster-id ${RedisCluster} \
-      --show-cache-node-info \
-      --query 'CacheClusters[0].[CacheClusterStatus,CacheNodes[0].Endpoint.Address,CacheNodes[0].Endpoint.Port]' \
-      --output text)"
-  if [ "$REDIS_STATUS" = "available" ] && [ -n "$REDIS_HOST" ] && [ "$REDIS_HOST" != "None" ] && [ -n "$REDIS_PORT" ] && [ "$REDIS_PORT" != "None" ]; then
-    break
-  fi
-  echo "waiting for Redis cluster ${RedisCluster} (status: $REDIS_STATUS, attempt $i)"
-  REDIS_HOST=""
-  sleep 10
-done
-if [ -z "$REDIS_HOST" ]; then
-  echo "ERROR: Redis cluster ${RedisCluster} not available after 5 minutes (last status: '$REDIS_STATUS')"
-  cfn-signal --exit-code 1 --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}
-  exit 1
-fi
-echo "Redis endpoint: $REDIS_HOST:$REDIS_PORT"
+# Redis endpoint lookup (exports REDIS_HOST / REDIS_PORT); replaced at synth time
+# REDIS_ENDPOINT_WAIT
 
+# .env holds the database, SES and S3 credentials and APP_KEY: write it
+# root-only, then let the web user (Apache, Horizon, artisan) read it
+umask 077
 cat <<EOF > /usr/share/webapps/pixelfed/.env
 APP_NAME="${AppName}"
 APP_ENV="production"
@@ -89,7 +66,8 @@ PF_MAX_USERS="1000000"
 OAUTH_ENABLED="false"
 
 # Media Configuration
-# v0.12.12+ defaults to the vips driver; this AMI ships php8.3-gd only
+# Pixelfed defaults to the vips driver (libvips through PHP FFI); this AMI
+# ships php8.4-gd only
 IMAGE_DRIVER="gd"
 PF_OPTIMIZE_IMAGES="true"
 IMAGE_QUALITY="80"
@@ -166,6 +144,9 @@ AWS_BUCKET=${AssetsBucketName}
 #AWS_ENDPOINT=
 #AWS_USE_PATH_STYLE_ENDPOINT=false
 EOF
+umask 022
+chown root:www-data /usr/share/webapps/pixelfed/.env
+chmod 0640 /usr/share/webapps/pixelfed/.env
 
 cd /usr/share/webapps/pixelfed
 if [ -e /data/.copy_done ]
@@ -203,6 +184,8 @@ artisan storage:link
 artisan route:cache
 artisan view:cache
 artisan config:cache
+# the cached config holds every credential from .env
+chmod 0640 /usr/share/webapps/pixelfed/bootstrap/cache/config.php
 artisan horizon:install
 artisan horizon:publish
 artisan passport:keys
@@ -231,6 +214,20 @@ WantedBy=multi-user.target
 EOF
 systemctl daemon-reexec
 systemctl enable pixelfed && systemctl start pixelfed
+
+# Pixelfed v0.15.2 serves home, local and network timelines from the Redis
+# cache by default (it used to need EXP_CHT/EXP_CPT), so feeds cached by
+# earlier versions must be rebuilt once from the database. Home feeds are
+# queued to Horizon; the marker on the data volume makes this a one-time step
+# per stack, also across instance replacements.
+HOME_FEED_MARKER=/data/.home_feed_rebuild_v0.15.2_done
+if [ ! -e "$HOME_FEED_MARKER" ]; then
+  if artisan app:home-feed-rebuild --all --local --network --force; then
+    touch "$HOME_FEED_MARKER"
+  else
+    echo "WARNING: home feed rebuild failed; run it by hand: php artisan app:home-feed-rebuild --all --local --network --force"
+  fi
+fi
 
 # signal success only once the app answers the ALB health check path,
 # not merely when systemctl returns

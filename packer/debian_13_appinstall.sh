@@ -1,10 +1,18 @@
 
-SCRIPT_VERSION=1.10.0
-SCRIPT_PREINSTALL=ubuntu_2204_2404_preinstall.sh
-SCRIPT_POSTINSTALL=ubuntu_2204_2404_postinstall.sh
+#!/bin/bash
+# Packer's execute_command invokes this as `bash <path>`, which makes any
+# shebang flags a no-op. Set errexit/nounset/xtrace/pipefail explicitly so
+# provisioning failures abort the build instead of silently shipping a
+# broken AMI.
+set -euxo pipefail
+
+# aws-marketplace-utilities release with the shared pre/postinstall scripts
+SCRIPT_VERSION=1.13.0
+SCRIPT_PREINSTALL=debian_13_preinstall.sh
+SCRIPT_POSTINSTALL=debian_13_postinstall.sh
 
 # preinstall steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
+curl -fO --retry 5 "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_PREINSTALL"
 chmod +x "$SCRIPT_PREINSTALL"
 ./"$SCRIPT_PREINSTALL"
 rm $SCRIPT_PREINSTALL
@@ -13,7 +21,9 @@ rm $SCRIPT_PREINSTALL
 # Pixelfed configuration
 #
 
-PIXELFED_VERSION=v0.12.12
+PIXELFED_VERSION=v0.15.2
+# v0.15.2 needs PHP 8.4.27 or later (PHP security fixes); checked below
+PHP_MIN_VERSION=8.4.27
 
 # cloudwatch config
 cat <<EOF > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
@@ -128,7 +138,7 @@ cat <<EOF > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
             "timezone": "UTC"
           },
           {
-            "file_path": "/usr/share/webapps/pixelfed/storage/logs/laravel.log",
+            "file_path": "/usr/share/webapps/pixelfed/storage/logs/laravel-*.log",
             "log_group_name": "ASG_APP_LOG_GROUP_PLACEHOLDER",
             "log_stream_name": "{instance_id}-laravel.log",
             "timezone": "UTC"
@@ -141,29 +151,32 @@ cat <<EOF > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
 }
 EOF
 
-# install apache and php
+# install apache and php. Debian 13 ships PHP 8.4 natively (no PPA).
+# php-fpm, php-cgi, php-dev, memcached and nfs-common from the Ubuntu
+# build were never used (Apache runs mod_php; there is no EFS or memcached).
 apt-get -y install            \
         apache2               \
         composer              \
-        libapache2-mod-php    \
-        mysql-client-8.0      \
-        mysql-client-core-8.0 \
-        nfs-common            \
-        php8.3                \
-        php8.3-apcu           \
-        php8.3-bcmath         \
-        php8.3-cgi            \
-        php8.3-curl           \
-        php8.3-dev            \
-        php8.3-fpm            \
-        php8.3-gd             \
-        php8.3-mbstring       \
-        php8.3-memcached      \
-        php8.3-mysql          \
-        php8.3-redis          \
-        php8.3-xml            \
-        php8.3-zip            \
-        zlib1g-dev
+        default-mysql-client  \
+        libapache2-mod-php8.4 \
+        php8.4                \
+        php8.4-apcu           \
+        php8.4-bcmath         \
+        php8.4-cli            \
+        php8.4-curl           \
+        php8.4-gd             \
+        php8.4-intl           \
+        php8.4-mbstring       \
+        php8.4-mysql          \
+        php8.4-redis          \
+        php8.4-xml            \
+        php8.4-zip            \
+        python3-boto3
+
+# fail the build if the distro's PHP is older than Pixelfed's minimum
+php -r "exit(version_compare(PHP_VERSION, '$PHP_MIN_VERSION', '>=') ? 0 : 1);"
+php -m | grep -qx intl
+php -m | grep -qx redis
 
 # Clone pixelfed
 mkdir -p /usr/share/webapps
@@ -178,8 +191,10 @@ chown -R www-data:www-data .
 find . -type d -exec chmod 755 {} \;
 find . -type f -exec chmod 644 {} \;
 
-# configure apache
-a2enmod php8.3
+# configure apache: mod_php needs the prefork MPM
+a2dismod mpm_event
+a2enmod mpm_prefork
+a2enmod php8.4
 a2enmod rewrite
 a2enmod ssl
 
@@ -249,7 +264,6 @@ a2ensite pixelfed
 # apache2 will be enabled / started on boot
 systemctl disable apache2
 
-pip install boto3 --break-system-packages
 cat <<EOF > /root/check-secrets.py
 #!/usr/bin/env python3
 
@@ -292,7 +306,7 @@ chown root:root /root/check-secrets.py
 chmod 744 /root/check-secrets.py
 
 # post install steps
-curl -O "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
+curl -fO --retry 5 "https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$SCRIPT_VERSION/packer_provisioning_scripts/$SCRIPT_POSTINSTALL"
 chmod +x "$SCRIPT_POSTINSTALL"
 ./"$SCRIPT_POSTINSTALL"
 rm $SCRIPT_POSTINSTALL
