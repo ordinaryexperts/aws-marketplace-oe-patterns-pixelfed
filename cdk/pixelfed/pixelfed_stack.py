@@ -29,8 +29,8 @@ else:
     except:
         template_version = "CICD"
 
-AMI_ID="ami-09c3dc54640d2694a" # ordinary-experts-patterns-pixelfed-2.2.0-20261214-0444 (dev AMI)
-NEXT_RELEASE_PREFIX="v221"
+AMI_ID="ami-0c2036b4cdd0a8e1f" # ordinary-experts-patterns-pixelfed-3.0.0-20261226-0911 (prod AMI)
+NEXT_RELEASE_PREFIX="v300"
 
 class PixelfedStack(Stack):
 
@@ -161,35 +161,21 @@ class PixelfedStack(Stack):
             policy_name="AllowUpdateInstanceSecret"
         )
 
-        # user_data.sh looks the Redis endpoint up at boot instead of using
-        # Fn::GetAtt RedisCluster.RedisEndpoint.*: CloudFormation can create the
-        # launch template while the cluster is still in its eventual consistency
-        # check, before the node has an endpoint, and the GetAtt then resolves
-        # to an empty string.
-        asg_describe_redis_policy = aws_iam.CfnRole.PolicyProperty(
-            policy_document=aws_iam.PolicyDocument(
-                statements=[
-                    aws_iam.PolicyStatement(
-                        effect=aws_iam.Effect.ALLOW,
-                        actions=[
-                            "elasticache:DescribeCacheClusters"
-                        ],
-                        resources=[
-                            f"arn:{Aws.PARTITION}:elasticache:{Aws.REGION}:{Aws.ACCOUNT_ID}:cluster:{redis.elasticache_cluster.ref}"
-                        ]
-                    )
-                ]
-            ),
-            policy_name="AllowDescribeRedisCluster"
-        )
-
         # asg
         with open("pixelfed/user_data.sh") as f:
             user_data_contents = f.read()
+        # user_data.sh looks the Redis endpoint up at boot (cdk-common's
+        # snippet) instead of using Fn::GetAtt RedisCluster.RedisEndpoint.*:
+        # CloudFormation can create the launch template while the cluster is
+        # still in its eventual consistency check, before the node has an
+        # endpoint, and the GetAtt then resolves to an empty string.
+        if user_data_contents.count("# REDIS_ENDPOINT_WAIT\n") != 1:
+            raise ValueError("pixelfed/user_data.sh must contain exactly one '# REDIS_ENDPOINT_WAIT' line")
+        user_data_contents = user_data_contents.replace("# REDIS_ENDPOINT_WAIT\n", redis.wait_for_endpoint_user_data())
         asg = Asg(
             self,
             "Asg",
-            additional_iam_role_policies=[asg_update_secret_policy, asg_describe_redis_policy],
+            additional_iam_role_policies=[asg_update_secret_policy, redis.describe_policy()],
             ami_id=AMI_ID,
             ami_id_param_name_suffix=NEXT_RELEASE_PREFIX,
             # boot waits up to 5 min for Redis, then up to 10 min for the

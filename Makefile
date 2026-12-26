@@ -1,7 +1,7 @@
 -include common.mk
 
 update-common:
-	wget -O common.mk https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/1.10.0/common.mk
+	wget -O common.mk https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/1.13.0/common.mk
 
 deploy: build
 	docker compose run -w /code/cdk --rm devenv cdk deploy \
@@ -9,13 +9,17 @@ deploy: build
 	--parameters ActivityPubEnabled=true \
 	--parameters AlbCertificateArn=arn:aws:acm:us-east-1:992593896645:certificate/943928d7-bfce-469c-b1bf-11561024580e \
 	--parameters AlbIngressCidr=0.0.0.0/0 \
-	--parameters AsgAmiIdv221=ami-09c3dc54640d2694a \
+	--parameters AsgAmiIdv300=ami-065a1d7960c9f1e2c \
 	--parameters AsgReprovisionString=20230710.2 \
 	--parameters DnsHostname=pixelfed-${USER}.dev.patterns.ordinaryexperts.com \
 	--parameters DnsRoute53HostedZoneName=dev.patterns.ordinaryexperts.com \
 	--parameters MastodonLoginEnabled=true \
 	--parameters Name="OE Pixelfed" \
+	--parameters SesCreateDomainIdentity=false \
 	--parameters SesInstanceUserAccessKeySerial=3
+
+test-unit: build
+	docker compose run -w /code/cdk --rm devenv python3 -m pytest -v tests/unit
 
 REBRAND_SCRIPT_VERSION = 1.10.0
 REBRAND_SCRIPT_URL = https://raw.githubusercontent.com/ordinaryexperts/aws-marketplace-utilities/$(REBRAND_SCRIPT_VERSION)/scripts

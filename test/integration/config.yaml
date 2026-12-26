@@ -7,7 +7,7 @@ application:
   health_endpoint: "/api/v1/instance"
   version_endpoint: "/api/v1/instance"
   version_field: "version"
-  expected_version: "Pixelfed 0.12.7"
+  expected_version: "Pixelfed 0.15.2"
 
 # AWS Configuration
 aws:
