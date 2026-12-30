@@ -1,3 +1,7 @@
+# Unreleased
+
+* Boot now fails (signals CloudFormation FAILURE) when `artisan migrate` fails, when the storage directory can't be moved to or linked from the data volume, and instead of configuring Pixelfed with a secret that is missing, empty or `null` (a failed Secrets Manager or Parameter Store fetch, or a failed `check-secrets.py`). Before, these failures were logged and the health check (which doesn't check the schema) still passed, so a failed migration or storage left on the root volume went unnoticed.
+
 # 3.0.0
 
 **Upgrade notes for existing 2.x stacks. Plan a 30-minute maintenance window.**

@@ -1,5 +1,15 @@
 #!/bin/bash
 
+# fail MSG: signal CloudFormation FAILURE and stop instead of running a broken instance
+fail() { echo "ERROR: $1"; cfn-signal --exit-code 1 --stack ${AWS::StackName} --resource Asg --region ${AWS::Region}; exit 1; }
+# need_keys FILE KEY...: fail unless the JSON in FILE has a value for each KEY (a failed
+# fetch leaves FILE empty, and jq -r turns a missing key into "null")
+need_keys() {
+    local f=$1; shift
+    jq -e '. as $o | all($ARGS.positional[]; (($o[.] // "") | tostring) != "")' "$f" --args "$@" >/dev/null \
+        || fail "$f has no value for one of: $*"
+}
+
 # aws cloudwatch
 sed -i 's/ASG_APP_LOG_GROUP_PLACEHOLDER/${AsgAppLogGroup}/g' /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
 sed -i 's/ASG_SYSTEM_LOG_GROUP_PLACEHOLDER/${AsgSystemLogGroup}/g' /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
@@ -30,17 +40,19 @@ aws ssm get-parameter \
     --with-decryption \
     --query Parameter.Value \
 | jq -r . > /opt/oe/patterns/secret.json
+need_keys /opt/oe/patterns/secret.json username password
 
 DB_PASSWORD=$(cat /opt/oe/patterns/secret.json | jq -r .password)
 DB_USERNAME=$(cat /opt/oe/patterns/secret.json | jq -r .username)
 
-/root/check-secrets.py ${AWS::Region} ${InstanceSecretName}
+/root/check-secrets.py ${AWS::Region} ${InstanceSecretName} || fail "check-secrets.py could not generate the instance secrets"
 
 aws ssm get-parameter \
     --name "/aws/reference/secretsmanager/${InstanceSecretName}" \
     --with-decryption \
     --query Parameter.Value \
 | jq -r . > /opt/oe/patterns/instance.json
+need_keys /opt/oe/patterns/instance.json access_key_id secret_access_key app_key
 
 ACCESS_KEY_ID=$(cat /opt/oe/patterns/instance.json | jq -r .access_key_id)
 SECRET_ACCESS_KEY=$(cat /opt/oe/patterns/instance.json | jq -r .secret_access_key)
@@ -152,24 +164,15 @@ cd /usr/share/webapps/pixelfed
 if [ -e /data/.copy_done ]
 then
     echo "directory has already been copied - removing default storage"
-    rm -rf storage
-    if [ $? -eq 0 ]
-    then
-        echo "default storage removed successfully"
-    else
-        echo "ERROR: failed to remove default storage"
-    fi
+    # otherwise the symlink below would go inside it and uploads would stay on the root volume
+    rm -rf storage || fail "failed to remove default storage"
+    echo "default storage removed successfully"
 else
-    mv storage /data
-    if [ $? -eq 0 ]
-    then
-        touch /data/.copy_done
-        echo "default storage moved successfully"
-    else
-        echo "ERROR: failed to move default storage"
-    fi
+    mv storage /data || fail "failed to move default storage to /data"
+    touch /data/.copy_done
+    echo "default storage moved successfully"
 fi
-ln -s /data/storage storage
+ln -s /data/storage storage || fail "could not link storage to /data/storage"
 
 # Run artisan as the web user: since v0.12.11 Laravel logs to a daily file
 # (storage/logs/laravel-YYYY-MM-DD.log), and a file first created by root
@@ -179,7 +182,8 @@ chown -R www-data:www-data /usr/share/webapps/pixelfed/storage/ /usr/share/webap
 function artisan() {
   sudo -u www-data php artisan "$@"
 }
-artisan migrate --force
+# the health check below doesn't check the schema, so a failed migration must fail here
+artisan migrate --force || fail "artisan migrate failed"
 artisan storage:link
 artisan route:cache
 artisan view:cache
