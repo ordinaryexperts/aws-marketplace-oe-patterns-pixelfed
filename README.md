@@ -8,6 +8,10 @@ Quickly install Pixelfed in your own AWS account using AWS best practices via th
 
 ![Architecture Diagram](https://ordinaryexperts.com/img/products/pixelfed-pattern/pixelfed-aws-diagram.png)
 
+## Deploy with an AI agent
+
+AI coding agents (Claude Code, Codex, Kiro, Cursor and others) can deploy this stack for you. Point your agent at the [deploy guide](https://fossoncloud.com/deploy/pixelfed/) ([Markdown](https://fossoncloud.com/deploy/pixelfed/index.md)), or install the [FOSSonCloud agent skill](https://github.com/ordinaryexperts/fossoncloud-agent-skills) and ask: "Install Pixelfed on AWS". The only step you do yourself is subscribing on AWS Marketplace.
+
 ## Getting Started
 
 After subscribing to the product on the AWS Marketplace and provisioning the CloudFormation stack, view the 'FirstUseInstructions' CloudFormation output for initial setup steps.
